@@ -7,6 +7,10 @@ on:
       - 'infrastructure/**'
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   # Deployment cannot proceed unless the required test suite passes first.
   required-tests:
