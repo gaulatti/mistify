@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const engine = fileURLToPath(new URL('../../.clouseau-ci/', import.meta.url));
 const config = require(`${engine}/src/config.cjs`).loadConfig(fileURLToPath(new URL('../clouseau.json', import.meta.url)));
 const head = 'a'.repeat(40);
-const baseExpression = '${{ github.event.pull_request.base.sha || github.event.before }}';
+const baseExpression = '${{ github.event.pull_request.base.sha || github.event.before || inputs.base_sha }}';
 
 function context(event, {draft = false, pullRequest = '', author = false, fork = false, assessment = 'success', record = true, repair = false, gate = 'success', ref = 'refs/heads/main', deleted = false} = {}) {
   return {
@@ -202,17 +202,19 @@ test('strict owner-only automatic merge is selected and backed by repository-wid
   assert.equal(readFileSync(new URL('../CODEOWNERS', import.meta.url), 'utf8'), '* @gaulatti\n');
 });
 
-test('every coverage base consumer uses the pull request base, or the push before revision', () => {
+test('every coverage base consumer uses the pull request base, the push before revision, or the dispatched base_sha', () => {
   const unitStep = workflow.jobs.unit.steps.find(step => step.name === 'Measure base revision coverage for changed-line mode');
   const selectStep = workflow.jobs.verify.steps.find(step => step.name === 'Select accepted coverage configuration');
   const gateStep = workflow.jobs.verify.steps.find(step => step.with?.operation === 'coverage');
   const pr = context('pull_request'); pr.github.event.pull_request.base = {sha: 'b'.repeat(40)}; pr.github.event.before = undefined;
   const push = context('push'); push.github.event.pull_request = undefined; push.github.event.before = 'd'.repeat(40);
   const manual = context('workflow_dispatch'); manual.github.event.pull_request = undefined;
+  const candidate = context('workflow_dispatch'); candidate.github.event.pull_request = undefined; candidate.inputs = {...(candidate.inputs ?? {}), base_sha: 'e'.repeat(40)};
   for (const [expression, c, expected] of [
     [unitStep.env.BASE_SHA, pr, 'b'.repeat(40)], [unitStep.env.BASE_SHA, push, 'd'.repeat(40)], [unitStep.env.BASE_SHA, manual, ''],
     [selectStep.env.BASE_SHA, pr, 'b'.repeat(40)], [selectStep.env.BASE_SHA, push, 'd'.repeat(40)], [selectStep.env.BASE_SHA, manual, ''],
     [gateStep.with['coverage-base-ref'], pr, 'b'.repeat(40)], [gateStep.with['coverage-base-ref'], push, 'd'.repeat(40)], [gateStep.with['coverage-base-ref'], manual, ''],
+    [unitStep.env.BASE_SHA, candidate, 'e'.repeat(40)], [selectStep.env.BASE_SHA, candidate, 'e'.repeat(40)], [gateStep.with['coverage-base-ref'], candidate, 'e'.repeat(40)],
   ]) assert.equal(evaluate(expression, c).coerceString(), expected);
   assert.equal(unitStep.env.BASE_SHA, baseExpression);
   assert.equal(selectStep.env.BASE_SHA, baseExpression);
