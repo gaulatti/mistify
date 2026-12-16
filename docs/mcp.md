@@ -155,3 +155,11 @@ These are owner items and are not part of this build:
   registration, host routing, and one sign-in. The HMAC key for the consent page
   is also an owner-provisioned production secret; the code reads it only through
   injected configuration.
+- **Cognito token exchange**: `make_exchange` in `src/mcpserver/cognito.py` builds
+  the exchange the callback calls. It posts the code, `redirect_uri` and client id
+  to an https token endpoint through an injected HTTP client, with HTTP Basic
+  credentials when a client secret is given. Any transport error, non-200 status
+  or response without an `access_token` makes the callback answer 503 and the
+  sign-in is not reused. The token endpoint, client id and any secret are
+  owner-provisioned configuration. The `src/server.py` mount that supplies them
+  is still owner work, so `/oauth/*` answers 503 in this build.
