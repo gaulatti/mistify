@@ -50,7 +50,7 @@ from src.endpoints import (
     media,
     translation,
 )
-from src.grpc.server import start_grpc_server
+from src.grpc.server import MistifyOperationsService, start_grpc_server
 from src.operations.media import (
     MediaOperationRunner,
     MediaOperationStore,
@@ -61,6 +61,9 @@ from src.operations.queue import OperationQueue
 from src.operations.worker import OperationWorker
 from src import metrics
 from src.version import VERSION
+from src.mcpserver import asgi as mcp_asgi
+from src.mcpserver.authorizer import build_authorizer
+from src.mcpserver.sdk import build_transport as build_mcp_transport
 
 load_dotenv()
 
@@ -276,6 +279,25 @@ app.include_router(translation.router)
 app.include_router(embedding.router)
 app.include_router(clustering.router)
 app.include_router(media.router)
+
+
+# ---- MCP endpoint (docs/mcp.md) ------------------------------------------------
+# The Pompeii Authorize client is not in this repository, so every bearer credential
+# is refused with 503 until a connector is injected. The OAuth sign-in proxy has no
+# settings here (its HMAC key and Cognito settings are owner items), so it answers 503.
+app_state.mcp_app = mcp_asgi.create_app(
+    authorizer=build_authorizer(os.getenv("MISTIFY_ENVIRONMENT"), connect=None),
+    oauth=None,
+    transport=build_mcp_transport(
+        app_state=app_state,
+        queue=app_state.operation_queue,
+        service=MistifyOperationsService(app_state.operation_queue, app_state),
+        version=VERSION,
+    ),
+    clock=time.monotonic,
+)
+for _mcp_path in mcp_asgi.route_paths():
+    app.add_route(_mcp_path, app_state.mcp_app)
 
 
 # ---- System Endpoints ----------------------------------------------------------

@@ -1,9 +1,10 @@
-"""ASGI app for the MCP endpoint and its OAuth sign-in proxy (SDK-free slice).
+"""ASGI app for the MCP endpoint and its OAuth sign-in proxy.
 
 Routes:
-- POST /mcp: gate (401/403/429/503), then the injected transport. Without a
-  transport the endpoint answers 503 after a successful admission. A body that
-  is not one JSON object is 400: JSON-RPC batches are not accepted.
+- POST /mcp: gate (401/403/429/503), then the injected transport (the SDK
+  transport in sdk.py when mounted). Without a transport the endpoint answers 503
+  after a successful admission. A body that is not one JSON object is 400:
+  JSON-RPC batches are not accepted.
 - GET /mcp from a browser (Accept prefers text/html): no-store connect page.
 - GET and DELETE /mcp otherwise: 405.
 - /.well-known/oauth-authorization-server and /oauth/*: the sign-in proxy. Without
@@ -248,6 +249,12 @@ class McpApp:
         if step == "consent":
             return self.oauth.consent(form, _cookies(headers))
         return self.oauth.token(form)
+
+
+def route_paths() -> tuple[str, ...]:
+    """Every path the app answers, for the host application to route to it."""
+
+    return (MCP_PATH, *OAUTH_ROUTES)
 
 
 def create_app(

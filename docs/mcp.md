@@ -4,14 +4,20 @@ Mistify exposes a Model Context Protocol endpoint at `POST /mcp` for MCP clients
 It offers three tools: `list_helpers`, `get_health` and `run_helper`. Callers sign
 in through Pompeii, and every tool call is checked against a permission key.
 
-> **Status of this build.** The code for the endpoint, credential routing, sign-in
-> proxy, tools, metrics and this page is in `src/mcpserver/`. The MCP SDK
-> transport is not part of this build (see [Pending items](#pending-items)), and
-> `src/server.py` does not yet mount the endpoint, so `/mcp` is not served by the
-> running service until that mount lands. Live Pompeii, Cognito and host routing
-> are owner-run.
+The transport is the official `mcp` Python SDK in stateless JSON mode: each POST
+carries one JSON-RPC message and gets one JSON reply (a notification gets `202` and
+no body). No session is kept. The SDK code is in `src/mcpserver/sdk.py`; the gate,
+OAuth proxy, tools and metrics are in the rest of `src/mcpserver/`.
+
+> **Status of this build.** The endpoint is mounted by `src/server.py`. No Pompeii
+> Authorize client is in this repository, so every bearer credential is refused
+> `503` until one is injected, and the OAuth sign-in proxy answers `503` until its
+> settings are injected. Live Pompeii, Cognito, host routing and the production
+> HMAC key are owner items (see [Connecting](#connecting)).
 
 ## Connecting
+
+### Sign-in
 
 1. Discover the sign-in service. `GET /.well-known/oauth-authorization-server`
    returns the issuer, the `authorization_endpoint`, `token_endpoint`,
@@ -44,6 +50,8 @@ and is single-use, and each store holds at most 1000 entries. A full store
 answers `503`. Each client address may make 100 requests to `/oauth/*` in 10
 minutes; further requests get `429` with `Retry-After` (discovery is not counted).
 
+### Calling the endpoint
+
 Authenticate MCP calls with `Authorization: Bearer <credential>`. Accepted
 credentials:
 
@@ -52,12 +60,14 @@ credentials:
 - a personal access token `pmp_pat_` followed by exactly 43 base64url characters,
   also passed unchanged. A token can read but cannot write (see [Write rules](#write-rules)).
 
-Any other bearer value is `401` without an Authorize call.
+Any other bearer value is `401` without an Authorize call. The JSON-RPC methods
+served are `initialize`, `ping`, `tools/list` and `tools/call`; another method is
+a JSON-RPC `-32601` error. JSON-RPC errors arrive with HTTP `200`.
 
 Browsers that open `GET /mcp` with `Accept: text/html` get a no-store connect
 page. `GET` and `DELETE` on `/mcp` otherwise return `405`.
 
-## Responses
+### Responses
 
 | Status | When | Notes |
 | --- | --- | --- |
@@ -78,6 +88,29 @@ Pompeii target selection uses `MISTIFY_ENVIRONMENT`: `production` selects
 `api.pompeii.gaulatti.com:443` over TLS and `local` selects
 `host.docker.internal:50087` in plaintext. Unset or unknown values fail closed
 with `503`.
+
+### Owner items
+
+These are not part of this build and are done by the owner after landing:
+
+- **Owner item 66-6**: the Pompeii application and its roles, the Cognito callback
+  registration, host routing, the production OAuth consent HMAC key, one sign-in
+  from Claude, and the live acceptance lines.
+- The Pompeii Authorize client (a connector injected into `build_authorizer`)
+  and the OAuth settings (`OAuthSettings`) are wired by the owner when the
+  production values exist; until then the endpoint and the sign-in proxy fail
+  closed.
+- The audit entry for confirmed writes is not part of this build: the objective
+  excludes it (owner decision 1). Confirmed writes write one structured log line
+  only (see [Write rules](#write-rules)).
+- **Cognito token exchange**: `make_exchange` in `src/mcpserver/cognito.py` builds
+  the exchange the callback calls. It posts the code, `redirect_uri` and client id
+  to an https token endpoint through an injected HTTP client, with HTTP Basic
+  credentials when a client secret is given. Any transport error, non-200 status
+  or response without an `access_token` makes the callback answer 503 and the
+  sign-in is not reused. The token endpoint, client id and any secret are
+  owner-provisioned configuration. The `src/server.py` mount does not supply them
+  yet, so `/oauth/*` answers 503 in this build.
 
 ## Tools and permissions
 
@@ -122,7 +155,7 @@ Further rules:
 Each confirmed run writes one JSON log line with `"event": "mcp_write"`,
 `"via": "mcp"`, the caller id from Authorize (`unknown` when it gives none), the
 principal kind, the helper and the outcome. It holds no arguments and no
-credential. It is not an audit entry: the audit path is owner decision 2.
+credential. It is a log line, not an audit entry.
 
 ## Metrics
 
@@ -141,25 +174,3 @@ client address appears in any label.
   - `outcome`: `ok`, `rejected`, `replayed`, `expired`, `unavailable`, `unconfigured`, `full`, `other`
 
 See [METRICS.md](../METRICS.md) for descriptions.
-
-## Pending items
-
-These are owner items and are not part of this build:
-
-- **Owner decision 1**: how the MCP SDK is supplied, and the dependency pins it
-  needs (`pyproject.toml` pins `fastapi==0.104.1` and `pydantic==2.5.0`). The SDK
-  transport and its mount at `/mcp` in `src/server.py` follow from this decision.
-  JSON-RPC wire assertions wait on it too.
-- **Owner decision 2**: the audit path for confirmed writes.
-- **Owner item #66-6**: the Pompeii application and roles, the Cognito callback
-  registration, host routing, and one sign-in. The HMAC key for the consent page
-  is also an owner-provisioned production secret; the code reads it only through
-  injected configuration.
-- **Cognito token exchange**: `make_exchange` in `src/mcpserver/cognito.py` builds
-  the exchange the callback calls. It posts the code, `redirect_uri` and client id
-  to an https token endpoint through an injected HTTP client, with HTTP Basic
-  credentials when a client secret is given. Any transport error, non-200 status
-  or response without an `access_token` makes the callback answer 503 and the
-  sign-in is not reused. The token endpoint, client id and any secret are
-  owner-provisioned configuration. The `src/server.py` mount that supplies them
-  is still owner work, so `/oauth/*` answers 503 in this build.

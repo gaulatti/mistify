@@ -94,8 +94,10 @@ Pompeii with a bearer credential (a JWT or a `pmp_pat_` personal access token), 
 `run_helper` writes only after a dry run and an exact confirm text. The
 endpoint, its OAuth sign-in proxy (`/.well-known/oauth-authorization-server`,
 `/oauth/*`) and its `mistify_mcp_*` metrics are described in
-[docs/mcp.md](docs/mcp.md). The SDK transport and the mount at `/mcp` are not in
-this build yet; see the pending items in that document.
+[docs/mcp.md](docs/mcp.md). The endpoint uses the official `mcp` SDK in stateless
+JSON mode. Until the Pompeii Authorize client and the sign-in settings are
+injected, credentials are refused `503` and the sign-in proxy answers `503`; the
+owner items are listed in that document.
 
 ## Getting Started
 

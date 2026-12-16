@@ -584,3 +584,10 @@ async def test_caller_from_authorize_reaches_the_transport():
     app = create_app(authorizer=Named(), transport=record)
     await _raw(app, [(b"{}", False)], headers=[("authorization", f"Bearer {JWT}")])
     assert seen == [("jwt", "user-1")]
+
+
+@pytest.mark.asyncio
+async def test_the_authorize_port_body_is_a_no_op_stub():
+    from src.mcpserver.authorizer import Authorizer
+
+    assert await Authorizer.authorize(None, "credential", "key") is None
