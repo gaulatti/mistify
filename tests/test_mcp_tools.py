@@ -61,7 +61,7 @@ def test_listing_names_the_three_tools_with_their_keys():
     assert set(listing) == {"list_helpers", "get_health", "run_helper"}
     assert listing["list_helpers"]["key"] == "mistify:helpers:read"
     assert listing["get_health"]["key"] == "mistify:helpers:read"
-    assert listing["run_helper"]["key"] == "mistify:helpers:write"
+    assert listing["run_helper"]["key"] == "mistify:helpers:run"
     assert listing["run_helper"]["write"] is True
     assert listing["list_helpers"]["write"] is False
 
@@ -70,7 +70,7 @@ def test_listing_names_the_three_tools_with_their_keys():
     "name, key",
     [
         ("list_helpers", "mistify:helpers:read"),
-        ("run_helper", "mistify:helpers:write"),
+        ("run_helper", "mistify:helpers:run"),
         ("not-a-tool", "mistify:helpers:read"),
         (None, "mistify:helpers:read"),
         (["run_helper"], "mistify:helpers:read"),

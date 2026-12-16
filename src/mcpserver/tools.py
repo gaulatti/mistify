@@ -23,7 +23,7 @@ from src.grpc.mistify import operations_pb2
 logger = logging.getLogger("mistify")
 
 READ_KEY = "mistify:helpers:read"
-WRITE_KEY = "mistify:helpers:write"
+RUN_KEY = "mistify:helpers:run"
 BASE_KEY = READ_KEY
 CONFIRM_PREFIX = "confirm-run-helper:"
 # Outbound targets a caller must not choose: a callback would make the worker call them.
@@ -45,7 +45,7 @@ TOOLS: dict[str, Tool] = {
         READ_KEY, False, "Report model load state and the operation queue size."
     ),
     "run_helper": Tool(
-        WRITE_KEY,
+        RUN_KEY,
         True,
         "Run a helper. dry_run defaults to true and returns the call and a confirm text; "
         "a write needs dry_run false and that exact confirm text. Personal access tokens cannot write.",
