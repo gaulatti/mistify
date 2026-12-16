@@ -331,6 +331,43 @@ MEDIA_OPERATION_OUTCOMES_TOTAL = Counter(
     labelnames=("outcome",),
 )
 
+# ---- MCP endpoint (POST /mcp, OAuth sign-in proxy) ---------------------------
+# Label values are bounded by the closed sets below; anything else is recorded
+# as "other". Credentials and tokens never reach a label.
+
+MCP_TOOL_NAMES = frozenset({"list_helpers", "get_health", "run_helper"})
+MCP_TOOL_OUTCOMES = frozenset(
+    {"ok", "dry_run", "refused_token", "refused_confirmation", "invalid", "error"}
+)
+MCP_AUTH_OUTCOMES = frozenset(
+    {"allowed", "missing", "malformed", "denied", "undecided", "unavailable", "rate_limited"}
+)
+MCP_CREDENTIAL_KINDS = frozenset({"jwt", "pat", "none"})
+MCP_OAUTH_STEPS = frozenset(
+    {"discovery", "register", "authorize", "consent", "callback", "token"}
+)
+MCP_OAUTH_OUTCOMES = frozenset(
+    {"ok", "rejected", "replayed", "expired", "unavailable", "unconfigured", "full"}
+)
+
+MCP_TOOL_CALLS_TOTAL = Counter(
+    "mistify_mcp_tool_calls_total",
+    "MCP tool calls by tool and outcome",
+    labelnames=("operation", "outcome"),
+)
+
+MCP_AUTH_TOTAL = Counter(
+    "mistify_mcp_auth_total",
+    "MCP bearer admission decisions by outcome and credential kind",
+    labelnames=("outcome", "method"),
+)
+
+MCP_OAUTH_TOTAL = Counter(
+    "mistify_mcp_oauth_total",
+    "MCP OAuth sign-in proxy steps by step and outcome",
+    labelnames=("step", "outcome"),
+)
+
 # ---- System gauges (updated at scrape-time) ----------------------------------
 
 PROCESS_RSS_BYTES = Gauge(
@@ -480,6 +517,46 @@ def operation_label(value: str) -> str:
     """Normalize operation values before they reach metric labels."""
 
     return value if value in OPERATIONS else "unknown"
+
+
+def mcp_label(value: str, allowed: frozenset) -> str:
+    """Bound an MCP label to its closed set; unknown values count as other."""
+
+    return value if value in allowed else "other"
+
+
+def rpc_error_rate() -> float | None:
+    """Failed share of helper RPCs since process start; None before the first one."""
+
+    total = errors = 0.0
+    for family in RPC_REQUESTS_TOTAL.collect():
+        for item in family.samples:
+            if item.name.endswith("_total"):
+                total += item.value
+                if item.labels["outcome"] == "error":
+                    errors += item.value
+    return errors / total if total else None
+
+
+def record_mcp_tool_call(tool: str, outcome: str) -> None:
+    MCP_TOOL_CALLS_TOTAL.labels(
+        operation=mcp_label(tool, MCP_TOOL_NAMES),
+        outcome=mcp_label(outcome, MCP_TOOL_OUTCOMES),
+    ).inc()
+
+
+def record_mcp_auth(outcome: str, credential: str) -> None:
+    MCP_AUTH_TOTAL.labels(
+        outcome=mcp_label(outcome, MCP_AUTH_OUTCOMES),
+        method=mcp_label(credential, MCP_CREDENTIAL_KINDS),
+    ).inc()
+
+
+def record_mcp_oauth(step: str, outcome: str) -> None:
+    MCP_OAUTH_TOTAL.labels(
+        step=mcp_label(step, MCP_OAUTH_STEPS),
+        outcome=mcp_label(outcome, MCP_OAUTH_OUTCOMES),
+    ).inc()
 
 
 def rpc_method_label(value: str) -> str:

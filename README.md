@@ -86,6 +86,17 @@ service remains available.
 
 For detailed metrics documentation and example queries, see [METRICS.md](METRICS.md).
 
+## MCP
+
+Mistify carries a Model Context Protocol endpoint at `POST /mcp` with three
+tools: `list_helpers`, `get_health` and `run_helper`. Callers sign in through
+Pompeii with a bearer credential (a JWT or a `pmp_pat_` personal access token), and
+`run_helper` writes only after a dry run and an exact confirm text. The
+endpoint, its OAuth sign-in proxy (`/.well-known/oauth-authorization-server`,
+`/oauth/*`) and its `mistify_mcp_*` metrics are described in
+[docs/mcp.md](docs/mcp.md). The SDK transport and the mount at `/mcp` are not in
+this build yet; see the pending items in that document.
+
 ## Getting Started
 
 ### Prerequisites

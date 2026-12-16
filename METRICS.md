@@ -186,6 +186,25 @@ These metrics track system resource utilization:
   - Labels: `service`, `version`
   - Use case: Service identification
 
+### 8. MCP Endpoint Metrics
+
+Counters for the `POST /mcp` endpoint and its OAuth sign-in proxy (see
+[docs/mcp.md](docs/mcp.md)). Each label set is closed; a value outside it is
+recorded as `other`. Credentials, tokens and client addresses never appear in a
+label.
+
+- **`mistify_mcp_tool_calls_total`** (Counter)
+  - Labels: `operation` (`list_helpers`, `get_health`, `run_helper`, `other`), `outcome` (`ok`, `dry_run`, `refused_token`, `refused_confirmation`, `invalid`, `error`, `other`)
+  - Use case: Tool usage, and how often writes are refused or dry-run
+
+- **`mistify_mcp_auth_total`** (Counter)
+  - Labels: `outcome` (`allowed`, `missing`, `malformed`, `denied`, `undecided`, `unavailable`, `rate_limited`, `other`), `method` (`jwt`, `pat`, `none`, `other`)
+  - Use case: Admission decisions; alert on a rising `denied` or `rate_limited` share
+
+- **`mistify_mcp_oauth_total`** (Counter)
+  - Labels: `step` (`discovery`, `register`, `authorize`, `consent`, `callback`, `token`, `other`), `outcome` (`ok`, `rejected`, `replayed`, `expired`, `unavailable`, `unconfigured`, `full`, `other`)
+  - Use case: Sign-in proxy health, and replayed or expired codes
+
 ## Example Prometheus Queries
 
 ### Requests Per Minute (RPM)
