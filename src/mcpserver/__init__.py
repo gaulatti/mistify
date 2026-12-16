@@ -1,5 +1,5 @@
-"""Mistify MCP endpoint, SDK-free slice.
+"""Mistify MCP endpoint.
 
-Nothing in this package imports the MCP SDK. The Streamable HTTP transport is
-an injected callable; see docs/mcp.md.
+Only `sdk.py` imports the MCP SDK. The gate, OAuth proxy and tool registry do
+not, and the transport reaches the app as an injected callable. See docs/mcp.md.
 """

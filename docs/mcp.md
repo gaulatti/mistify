@@ -4,12 +4,17 @@ Mistify exposes a Model Context Protocol endpoint at `POST /mcp` for MCP clients
 It offers three tools: `list_helpers`, `get_health` and `run_helper`. Callers sign
 in through Pompeii, and every tool call is checked against a permission key.
 
-> **Status of this build.** The code for the endpoint, credential routing, sign-in
-> proxy, tools, metrics and this page is in `src/mcpserver/`. The MCP SDK
-> transport is not part of this build (see [Pending items](#pending-items)), and
-> `src/server.py` does not yet mount the endpoint, so `/mcp` is not served by the
-> running service until that mount lands. Live Pompeii, Cognito and host routing
-> are owner-run.
+> **Status of this build.** `POST /mcp` is served by the official MCP SDK
+> (`mcp`, Streamable HTTP in stateless JSON mode), mounted in `src/server.py`
+> behind the bearer gate. The code is in `src/mcpserver/`; `src/mcpserver/sdk.py`
+> is the only module that imports the SDK. The sign-in routes are mounted but
+> answer `503` until the owner configures them, and Authorize has no Pompeii
+> connector in this repository, so every credential is `503` until one is
+> injected. Live Pompeii, Cognito and host routing are owner-run.
+>
+> Dependency pins moved so that `mcp` resolves: `mcp>=1.27,<2` (1.30.0 locked),
+> `fastapi==0.115.0` (was 0.104.1, which caps `anyio<4`), `pydantic==2.11.7` (was
+> 2.5.0, `mcp` needs 2.11 or later) and `uvicorn[standard]==0.31.1` (was 0.24.0).
 
 ## Connecting
 
@@ -122,7 +127,7 @@ Further rules:
 Each confirmed run writes one JSON log line with `"event": "mcp_write"`,
 `"via": "mcp"`, the caller id from Authorize (`unknown` when it gives none), the
 principal kind, the helper and the outcome. It holds no arguments and no
-credential. It is not an audit entry: the audit path is owner decision 2.
+credential. It is not an audit entry: the audit path is owner decision 1.
 
 ## Metrics
 
@@ -146,12 +151,14 @@ See [METRICS.md](../METRICS.md) for descriptions.
 
 These are owner items and are not part of this build:
 
-- **Owner decision 1**: how the MCP SDK is supplied, and the dependency pins it
-  needs (`pyproject.toml` pins `fastapi==0.104.1` and `pydantic==2.5.0`). The SDK
-  transport and its mount at `/mcp` in `src/server.py` follow from this decision.
-  JSON-RPC wire assertions wait on it too.
-- **Owner decision 2**: the audit path for confirmed writes.
+- **Owner decision 1**: the audit path for confirmed writes (an entry with
+  `via: mcp`). No audit path exists at base. Until it is decided, a confirmed
+  write leaves only the `mcp_write` log line described above.
 - **Owner item #66-6**: the Pompeii application and roles, the Cognito callback
   registration, host routing, and one sign-in. The HMAC key for the consent page
   is also an owner-provisioned production secret; the code reads it only through
-  injected configuration.
+  injected configuration. `src/server.py` wires no OAuth settings and no Authorize
+  connector, so the sign-in routes answer `503` and every credential is refused
+  with `503` until the owner completes this item.
+- Generated Pompeii Authorize client: the proto lives in `gaulatti/pompeii`, not
+  in this repository. Authorize is a port until that client is supplied.

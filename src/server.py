@@ -50,7 +50,10 @@ from src.endpoints import (
     media,
     translation,
 )
-from src.grpc.server import start_grpc_server
+from src.grpc.server import MistifyOperationsService, start_grpc_server
+from src.mcpserver.asgi import DISCOVERY_PATH, MCP_PATH, OAUTH_ROUTES, create_app as create_mcp_app
+from src.mcpserver.authorizer import build_authorizer
+from src.mcpserver.sdk import Deps as McpDeps, SdkTransport
 from src.operations.media import (
     MediaOperationRunner,
     MediaOperationStore,
@@ -88,7 +91,8 @@ torch.set_num_interop_threads(1)
 async def lifespan(_app: FastAPI):
     await start_processing_loop()
     try:
-        yield
+        async with mcp_transport.lifespan():
+            yield
     finally:
         await stop_processing_loop()
 
@@ -276,6 +280,26 @@ app.include_router(translation.router)
 app.include_router(embedding.router)
 app.include_router(clustering.router)
 app.include_router(media.router)
+
+# ---- MCP Endpoint --------------------------------------------------------------
+# POST /mcp runs the MCP SDK transport behind the bearer gate. The sign-in proxy
+# (discovery and /oauth/*) is served by the same app. No OAuth settings are wired
+# here: those routes answer 503 until the owner configures them (docs/mcp.md).
+# Authorize has no connector in this repository, so every credential gets 503.
+mcp_transport = SdkTransport(
+    McpDeps(
+        app_state=app_state,
+        queue=app_state.operation_queue,
+        service=MistifyOperationsService(app_state.operation_queue, app_state),
+    )
+)
+mcp_app = create_mcp_app(
+    authorizer=build_authorizer(os.getenv("MISTIFY_ENVIRONMENT"), connect=None),
+    oauth=None,
+    transport=mcp_transport,
+)
+for _mcp_path in (MCP_PATH, DISCOVERY_PATH, *OAUTH_ROUTES):
+    app.add_route(_mcp_path, mcp_app)
 
 
 # ---- System Endpoints ----------------------------------------------------------
