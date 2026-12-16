@@ -238,7 +238,13 @@ async def run_helper(
         "cost_class": helper.cost_class,
         "untrusted": {
             "call": call,
-            "result": json_format.MessageToDict(response, preserving_proto_field_name=True),
+            # Default values (queued: false for a deduplicated enqueue) are kept, so the
+            # handler's response reaches the caller unchanged.
+            "result": json_format.MessageToDict(
+                response,
+                preserving_proto_field_name=True,
+                always_print_fields_with_no_presence=True,
+            ),
         },
     }
 

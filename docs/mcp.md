@@ -72,7 +72,16 @@ A failed sign-in is a malformed credential or a denial. Missing credentials
 and `503` responses do not count toward the limit. Authorize calls in progress
 count against the same limit, so extra concurrent calls from one client wait
 for a free slot. The limiter tracks at most 10000 client addresses and drops the
-one with the oldest failure to make room.
+one with the oldest failure to make room. Clients whose last failure is older than
+the window are dropped whenever a new client fails.
+
+The client address is the socket peer by default. Behind a load balancer every
+request has the balancer's address, so all clients would share one budget. Build
+the app with `create_app(..., trusted_proxy_hops=N)` for `N` trusted proxies in
+front of the service: the client is then the `X-Forwarded-For` entry the
+outermost trusted proxy appended, counted from the right. Entries further left are
+set by the caller and are never used. A header with fewer than `N` entries falls
+back to the socket peer. The `/oauth/*` request limit uses the same address.
 
 Pompeii target selection uses `MISTIFY_ENVIRONMENT`: `production` selects
 `api.pompeii.gaulatti.com:443` over TLS and `local` selects
@@ -118,6 +127,8 @@ Further rules:
   wrong types return `invalid`.
 - A confirmed run that fails inside the handler is counted as `error` and the
   error propagates.
+- A confirmed run returns the handler's response under `untrusted.result`,
+  default values included: a deduplicated enqueue keeps `queued: false`.
 
 Each confirmed run writes one JSON log line with `"event": "mcp_write"`,
 `"via": "mcp"`, the caller id from Authorize (`unknown` when it gives none), the

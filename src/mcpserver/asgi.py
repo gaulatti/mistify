@@ -60,9 +60,30 @@ def _headers(scope: Mapping[str, Any]) -> dict[str, str]:
     }
 
 
-def _client(scope: Mapping[str, Any]) -> str:
+def _client(scope: Mapping[str, Any], trusted_proxy_hops: int = 0) -> str:
+    """The address the limiters count against.
+
+    With `trusted_proxy_hops` proxies in front of the service, the client is the
+    X-Forwarded-For entry the outermost trusted proxy appended, counted from the
+    right, so clients behind a load balancer get separate budgets. Entries further
+    left are set by the caller and never used. Without trusted proxies, or when the
+    header has fewer entries than expected, the socket peer is used.
+    """
+
     client = scope.get("client")
-    return client[0] if client else "unknown"
+    peer = client[0] if client else "unknown"
+    if trusted_proxy_hops <= 0:
+        return peer
+    forwarded = [
+        entry.strip()
+        for name, value in scope.get("headers", [])
+        if name.decode("latin-1").lower() == "x-forwarded-for"
+        for entry in value.decode("latin-1").split(",")
+        if entry.strip()
+    ]
+    if len(forwarded) < trusted_proxy_hops:
+        return peer
+    return forwarded[-trusted_proxy_hops]
 
 
 def _cookies(headers: Mapping[str, str]) -> dict[str, str]:
@@ -149,7 +170,9 @@ class McpApp:
         oauth: OAuthSettings | None,
         transport: Transport | None,
         clock: Callable[[], float],
+        trusted_proxy_hops: int = 0,
     ) -> None:
+        self.trusted_proxy_hops = trusted_proxy_hops
         self.gate = Gate(authorizer, FailureLimiter(clock=clock))
         self.oauth = (
             OAuthProxy(oauth, clock) if oauth is not None and oauth.hmac_key is not None else None
@@ -196,7 +219,9 @@ class McpApp:
         if body is None:
             return Reply.json(413, {"error": "payload_too_large"})
         verdict = await self.gate.admit(
-            headers.get("authorization"), _client(scope), _required_key(body)
+            headers.get("authorization"),
+            _client(scope, self.trusted_proxy_hops),
+            _required_key(body),
         )
         if verdict.status != 200:
             return _verdict_reply(verdict)
@@ -228,7 +253,7 @@ class McpApp:
             )
         if step == "discovery":
             return self.oauth.discovery()
-        client = _client(scope)
+        client = _client(scope, self.trusted_proxy_hops)
         retry = self.oauth_requests.retry_after(client)
         if retry is not None:
             metrics.record_mcp_oauth(step, "rejected")
@@ -256,7 +281,14 @@ def create_app(
     oauth: OAuthSettings | None = None,
     transport: Transport | None = None,
     clock: Callable[[], float] = time.monotonic,
+    trusted_proxy_hops: int = 0,
 ) -> McpApp:
     """Build the MCP ASGI app. Every dependency is injected; none is read from the environment."""
 
-    return McpApp(authorizer=authorizer, oauth=oauth, transport=transport, clock=clock)
+    return McpApp(
+        authorizer=authorizer,
+        oauth=oauth,
+        transport=transport,
+        clock=clock,
+        trusted_proxy_hops=trusted_proxy_hops,
+    )
