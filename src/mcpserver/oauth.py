@@ -37,6 +37,8 @@ from src import metrics
 from src.mcpserver.reply import Reply
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# https callback hosts accepted for consent-gated sign-in; exact host match only.
+ALLOWED_HTTPS_HOSTS = frozenset({"chatgpt.com", "claude.ai", "claude.com", "www.cursor.com"})
 CALLBACK_PATH = "/oauth/callback"
 BINDING_COOKIE = "mistify_mcp_binding"
 # One cookie per sign-in, so concurrent sign-ins in one browser do not collide.
@@ -60,7 +62,7 @@ class OAuthSettings:
     cognito_authorize_url: str
     client_id: str
     exchange: ExchangeCode
-    allowed_https_hosts: frozenset[str] = frozenset()
+    allowed_https_hosts: frozenset[str] = ALLOWED_HTTPS_HOSTS
 
 
 @dataclass

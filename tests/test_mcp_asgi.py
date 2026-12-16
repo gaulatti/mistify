@@ -21,7 +21,7 @@ JWT = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
 PAT = "pmp_pat_" + "Z" * 43
 MALFORMED_PAT = "pmp_pat_" + "Z" * 42
 READ_KEY = tools.READ_KEY
-WRITE_KEY = tools.WRITE_KEY
+RUN_KEY = tools.RUN_KEY
 
 
 class FakeAuthorizer:
@@ -156,9 +156,9 @@ async def test_deny_is_403_naming_the_missing_key():
             "/mcp", json=call("run_helper", {"helper": "DetectLanguage"}), headers=bearer(JWT)
         )
     assert response.status_code == 403
-    assert WRITE_KEY in response.json()["detail"]
+    assert RUN_KEY in response.json()["detail"]
     assert response.headers["www-authenticate"] == 'Bearer error="insufficient_scope"'
-    assert harness.authorizer.calls == [(JWT, WRITE_KEY)]
+    assert harness.authorizer.calls == [(JWT, RUN_KEY)]
     assert harness.transport_principals == []
 
 
@@ -191,7 +191,7 @@ async def test_pat_run_helper_with_dry_run_false_is_refused_and_runs_nothing():
         )
     assert response.status_code == 200
     assert response.json()["result"]["status"] == "refused_token"
-    assert harness.authorizer.calls == [(PAT, WRITE_KEY)]
+    assert harness.authorizer.calls == [(PAT, RUN_KEY)]
     assert harness.queue.envelopes == []
 
 
@@ -307,7 +307,7 @@ async def test_transport_returning_nothing_is_202():
 @pytest.mark.parametrize(
     "body, expected_key",
     [
-        (call("run_helper"), WRITE_KEY),
+        (call("run_helper"), RUN_KEY),
         (call("list_helpers"), READ_KEY),
         (call("unknown_tool"), READ_KEY),
         ({"method": "tools/call", "params": "text"}, READ_KEY),

@@ -181,6 +181,34 @@ async def test_register_refuses_invalid_redirects(content):
 
 
 @pytest.mark.asyncio
+async def test_default_https_allowlist_is_the_four_named_hosts():
+    settings = OAuthSettings(
+        hmac_key=HMAC_KEY,
+        public_base_url="https://api.mistify.test",
+        cognito_authorize_url=COGNITO,
+        client_id="client-test",
+        exchange=Exchange(),
+    )
+    app = create_app(authorizer=FakeAuthorizer(), oauth=settings, clock=Clock())
+    assert settings.allowed_https_hosts == frozenset(
+        {"chatgpt.com", "claude.ai", "claude.com", "www.cursor.com"}
+    )
+    transport = httpx.ASGITransport(app=app, client=("198.51.100.7", 5555))
+    async with httpx.AsyncClient(transport=transport, base_url="https://api.mistify.test") as client:
+        for host in ("chatgpt.com", "claude.ai", "claude.com", "www.cursor.com"):
+            response = await client.post(
+                "/oauth/register", json={"redirect_uris": [f"https://{host}/callback"]}
+            )
+            assert response.status_code == 201, host
+        for host in ("cursor.com", "www.claude.ai", "claude.ai.example.test", "evil.example"):
+            response = await client.post(
+                "/oauth/register", json={"redirect_uris": [f"https://{host}/callback"]}
+            )
+            assert response.status_code == 400, host
+            assert response.json()["error"] == "invalid_redirect_uri"
+
+
+@pytest.mark.asyncio
 async def test_discovery_rejects_post():
     harness = Harness()
     async with harness.client() as client:

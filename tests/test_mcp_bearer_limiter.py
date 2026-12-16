@@ -171,6 +171,11 @@ def test_unavailable_authorizer_fails_closed():
         asyncio.run(UnavailableAuthorizer().authorize("token", "key"))
 
 
+def test_authorizer_port_is_a_bodiless_protocol():
+    # The Protocol method only declares the contract; calling it grants nothing.
+    assert asyncio.run(authorizer_module.Authorizer.authorize(None, "token", "key")) is None
+
+
 def test_build_authorizer_without_target_is_unavailable():
     built = build_authorizer(None, connect=lambda target: pytest.fail("must not connect"))
     assert isinstance(built, UnavailableAuthorizer)

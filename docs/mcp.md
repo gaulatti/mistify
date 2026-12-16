@@ -19,7 +19,8 @@ in through Pompeii, and every tool call is checked against a permission key.
 2. Register the client. `POST /oauth/register` with
    `{"redirect_uris": [...]}`. Each redirect URI must be a loopback
    `http://127.0.0.1`, `http://localhost` or `http://[::1]` URL, or an https URL
-   on an allowlisted host. URIs with backslashes, userinfo, fragments,
+   on an allowlisted host: `chatgpt.com`, `claude.ai`, `claude.com` or
+   `www.cursor.com` (exact host match). URIs with backslashes, userinfo, fragments,
    whitespace, control or non-ASCII characters are refused, because a browser
    could read them differently. Anything else is `400 invalid_redirect_uri`. The
    response returns a `client_id`. Registration is stateless: the service
@@ -62,7 +63,7 @@ page. `GET` and `DELETE` on `/mcp` otherwise return `405`.
 | Status | When | Notes |
 | --- | --- | --- |
 | `401` | No credential, or a credential of an unaccepted shape | `WWW-Authenticate: Bearer`. No Authorize call. |
-| `403` | Authorize denies the credential | Body names the missing key, for example `mistify:helpers:write`. |
+| `403` | Authorize denies the credential | Body names the missing key, for example `mistify:helpers:run`. |
 | `429` | 10 failed sign-ins from one client within 10 minutes | `Retry-After` gives the seconds to wait. |
 | `503` | Authorize unreachable, undecided, or not configured; or no HMAC key configured | `Retry-After: 5`. Nothing is granted. |
 | `400` | Admitted body that is not one JSON object | JSON-RPC batches are not accepted. |
@@ -85,7 +86,7 @@ with `503`.
 | --- | --- | --- | --- |
 | `list_helpers` | `mistify:helpers:read` | no | The eight helpers (`AnalyzePosts`, `DetectLanguage`, `ClassifyContent`, `TranslateText`, `EmbedText`, `ClusterPost`, `GenerateScoutQueries`, `RankScoutCandidates`), each with its cost class, model, request fields and availability. `model` is `null` where no single model is named; availability is `null` where no model load flag applies. |
 | `get_health` | `mistify:helpers:read` | no | Service status, model load flags, media processor availability, the upstream check (the operation queue size call), the queue size and the error rate. |
-| `run_helper` | `mistify:helpers:write` | yes, through confirm | A dry run by default. A confirmed run calls the matching `MistifyOperationsService` handler. |
+| `run_helper` | `mistify:helpers:run` | yes, through confirm | A dry run by default. A confirmed run calls the matching `MistifyOperationsService` handler. |
 
 `get_health` reports `upstream.healthy: false` and `queue_size: null` when the
 queue size call fails. `error_rate` is the failed share of helper RPCs
