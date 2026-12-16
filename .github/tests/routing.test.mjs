@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const engine = fileURLToPath(new URL('../../.clouseau-ci/', import.meta.url));
 const config = require(`${engine}/src/config.cjs`).loadConfig(fileURLToPath(new URL('../clouseau.json', import.meta.url)));
 const head = 'a'.repeat(40);
-const baseExpression = '${{ github.event.pull_request.base.sha || github.event.before }}';
+const baseExpression = '${{ github.event.pull_request.base.sha || github.event.before || inputs.base_sha }}';
 
 function context(event, {draft = false, pullRequest = '', author = false, fork = false, assessment = 'success', record = true, repair = false, gate = 'success', ref = 'refs/heads/main', deleted = false} = {}) {
   return {
