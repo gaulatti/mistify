@@ -15,7 +15,7 @@ import pytest
 from prometheus_client import generate_latest
 
 from src.mcpserver import oauth as oauth_module
-from src.mcpserver.asgi import create_app
+from src.mcpserver.asgi import OAUTH_REQUEST_LIMIT, create_app
 from src.mcpserver.authorizer import ALLOW, Decision
 from src.mcpserver.oauth import OAuthSettings
 
@@ -713,3 +713,24 @@ async def test_two_sign_ins_in_one_browser_both_complete():
         for pending in (first, second):
             response = await client.get("/oauth/callback", params={"code": "c", "state": pending})
             assert response.status_code == 303
+
+
+# ---- request limit on the unauthenticated routes ----------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_oauth_routes_are_429_after_the_per_client_request_limit():
+    harness = Harness()
+    async with harness.client() as client:
+        for _ in range(OAUTH_REQUEST_LIMIT):
+            assert (await client.post("/oauth/register", content=b"{}")).status_code == 400
+        limited = await client.get("/oauth/authorize", params=authorize_params(LOOPBACK))
+        discovery = await client.get("/.well-known/oauth-authorization-server")
+        assert limited.status_code == 429
+        assert limited.headers["retry-after"] == "600"
+        assert harness.app.oauth._pending == {}
+        assert discovery.status_code == 200
+
+        harness.clock.now += 601
+        admitted = await client.get("/oauth/authorize", params=authorize_params(LOOPBACK))
+    assert admitted.status_code == 303

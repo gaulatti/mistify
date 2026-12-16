@@ -41,7 +41,8 @@ in through Pompeii, and every tool call is checked against a permission key.
 
 Limits: a pending sign-in lasts 10 minutes, an authorization code lasts 60 seconds
 and is single-use, and each store holds at most 1000 entries. A full store
-answers `503`.
+answers `503`. Each client address may make 100 requests to `/oauth/*` in 10
+minutes; further requests get `429` with `Retry-After` (discovery is not counted).
 
 Authenticate MCP calls with `Authorization: Bearer <credential>`. Accepted
 credentials:
@@ -68,7 +69,10 @@ page. `GET` and `DELETE` on `/mcp` otherwise return `405`.
 | `413` | Request body over 1 MiB | |
 
 A failed sign-in is a malformed credential or a denial. Missing credentials
-and `503` responses do not count toward the limit.
+and `503` responses do not count toward the limit. Authorize calls in progress
+count against the same limit, so extra concurrent calls from one client wait
+for a free slot. The limiter tracks at most 10000 client addresses and drops the
+one with the oldest failure to make room.
 
 Pompeii target selection uses `MISTIFY_ENVIRONMENT`: `production` selects
 `api.pompeii.gaulatti.com:443` over TLS and `local` selects

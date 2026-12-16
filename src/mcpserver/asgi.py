@@ -10,6 +10,8 @@ Routes:
   settings or an HMAC key they answer 503.
 
 Requests are read in full up to 1 MiB, then answered 413.
+
+Each client gets OAUTH_REQUEST_LIMIT /oauth/* requests per 10 minutes, then 429.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from src.mcpserver.reply import Reply
 MCP_PATH = "/mcp"
 DISCOVERY_PATH = "/.well-known/oauth-authorization-server"
 BODY_LIMIT_BYTES = 1 << 20
+OAUTH_REQUEST_LIMIT = 100
 OAUTH_ROUTES: dict[str, tuple[str, str]] = {
     DISCOVERY_PATH: ("GET", "discovery"),
     "/oauth/register": ("POST", "register"),
@@ -152,6 +155,8 @@ class McpApp:
             OAuthProxy(oauth, clock) if oauth is not None and oauth.hmac_key is not None else None
         )
         self.transport = transport
+        # The same sliding window as failed sign-ins, counting every /oauth/* request.
+        self.oauth_requests = FailureLimiter(limit=OAUTH_REQUEST_LIMIT, clock=clock)
 
     async def __call__(self, scope: Mapping[str, Any], receive: Any, send: Any) -> None:
         if scope["type"] != "http":
@@ -221,9 +226,15 @@ class McpApp:
                 {"error": "temporarily_unavailable"},
                 (("retry-after", str(RETRY_AFTER_UNAVAILABLE)),),
             )
-        query = _params(scope.get("query_string", b""))
         if step == "discovery":
             return self.oauth.discovery()
+        client = _client(scope)
+        retry = self.oauth_requests.retry_after(client)
+        if retry is not None:
+            metrics.record_mcp_oauth(step, "rejected")
+            return Reply.json(429, {"error": "rate_limited"}, (("retry-after", str(retry)),))
+        self.oauth_requests.record_failure(client)
+        query = _params(scope.get("query_string", b""))
         if step == "authorize":
             return self.oauth.authorize(query)
         if step == "callback":

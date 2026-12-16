@@ -11,6 +11,7 @@ from src.mcpserver import authorizer as authorizer_module
 from src.mcpserver import bearer
 from src.mcpserver.authorizer import (
     ALLOW,
+    DENY,
     LOCAL_TARGET,
     PRODUCTION_TARGET,
     AuthorizerUnavailable,
@@ -19,6 +20,7 @@ from src.mcpserver.authorizer import (
     build_authorizer,
     select_target,
 )
+from src.mcpserver.gate import Gate
 from src.mcpserver.limiter import FailureLimiter
 
 PAT = "pmp_pat_" + "A" * 43
@@ -193,3 +195,69 @@ def test_build_authorizer_connects_to_the_selected_target():
     built = build_authorizer("local", connect=connect)
     assert seen == [LOCAL_TARGET]
     assert asyncio.run(built.authorize("t", "k")).outcome == authorizer_module.ALLOW
+
+
+def test_limiter_drops_expired_clients_that_never_return():
+    clock = Clock()
+    limiter = FailureLimiter(clock=clock)
+    limiter.record_failure("gone")
+    clock.now += 601
+    limiter.record_failure("new")
+    assert list(limiter._failures) == ["new"]
+
+
+def test_limiter_tracks_a_bounded_number_of_clients_oldest_dropped_first():
+    limiter = FailureLimiter(clock=Clock(), max_clients=2)
+    for client in ("a", "b", "a", "c"):
+        limiter.record_failure(client)
+    assert list(limiter._failures) == ["a", "c"]
+
+
+class SlowAuthorizer:
+    """Holds every call open until the test releases it."""
+
+    def __init__(self, outcome):
+        self.outcome = outcome
+        self.calls = 0
+        self.gate = asyncio.Event()
+
+    async def authorize(self, credential, key):
+        self.calls += 1
+        await self.gate.wait()
+        return Decision(self.outcome)
+
+
+async def burst(outcome, size, cancel=0):
+    slow = SlowAuthorizer(outcome)
+    limiter = FailureLimiter(clock=Clock())
+    gate = Gate(slow, limiter)
+    tasks = [
+        asyncio.create_task(gate.admit(f"Bearer {JWT}", "client", "key")) for _ in range(size)
+    ]
+    for _ in range(3):
+        await asyncio.sleep(0)
+    for task in tasks[size - cancel :]:
+        task.cancel()
+    held = slow.calls
+    slow.gate.set()
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    assert limiter._in_flight == {} and limiter._waiters == {}
+    return held, slow.calls, [getattr(result, "status", None) for result in results]
+
+
+def test_concurrent_bad_tokens_cannot_pass_the_limit():
+    held, calls, statuses = asyncio.run(burst(DENY, 25))
+    assert (held, calls) == (10, 10)
+    assert statuses.count(403) == 10 and statuses.count(429) == 15
+
+
+def test_concurrent_good_tokens_wait_for_a_slot_and_are_all_admitted():
+    held, calls, statuses = asyncio.run(burst(ALLOW, 25))
+    assert (held, calls) == (10, 25)
+    assert statuses == [200] * 25
+
+
+def test_cancelled_waiter_leaves_no_slot_behind():
+    held, calls, statuses = asyncio.run(burst(ALLOW, 12, cancel=1))
+    assert (held, calls) == (10, 11)
+    assert statuses == [200] * 11 + [None]
