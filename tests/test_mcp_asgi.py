@@ -452,7 +452,9 @@ async def test_browser_get_receives_a_no_store_connect_page():
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert response.headers["cache-control"] == "no-store"
-    assert "docs/mcp.md" in response.text
+    assert '<main data-kind="connect">' in response.text
+    assert "This address is the MCP endpoint for Mistify." in response.text
+    assert "Add <code>/mcp</code> as a custom connector" in response.text
 
 
 @pytest.mark.asyncio

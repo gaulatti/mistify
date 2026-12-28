@@ -35,6 +35,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from src import metrics
 from src.mcpserver.reply import Reply
+from src.mcpserver.page import render_page
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 CALLBACK_PATH = "/oauth/callback"
@@ -243,17 +244,17 @@ class OAuthProxy:
             return self._to_cognito(pending_id)
 
         nonce = secrets.token_urlsafe(32)
-        host = html.escape(urlsplit(redirect_uri).hostname or "")
-        page = (
-            "<!doctype html><title>Sign in to Mistify</title>"
-            "<h1>Allow sign-in for an MCP client</h1>"
-            f"<p>The client at <code>{host}</code> asks to sign in to Mistify.</p>"
+        host = urlsplit(redirect_uri).hostname or ""
+        body = (
+            f"<p><strong>{html.escape(host)}</strong> is asking to use Mistify as you.</p>"
             '<form method="post" action="/oauth/consent">'
-            f'<input type="hidden" name="pending" value="{html.escape(pending_id)}">'
-            f'<input type="hidden" name="nonce" value="{html.escape(nonce)}">'
+            f'<input type="hidden" name="pending" value="{html.escape(pending_id, quote=True)}">'
+            f'<input type="hidden" name="nonce" value="{html.escape(nonce, quote=True)}">'
             f'<input type="hidden" name="sig" value="{self._sign(pending_id, nonce)}">'
-            '<button type="submit">Allow</button></form>'
+            '<button class="action" type="submit" style="width:100%;border:0;font:inherit;cursor:pointer">Continue</button>'
+            '</form><p class="note">If you did not start this from a client, close this page.</p>'
         )
+        page = render_page("Mistify", "consent", f"Connect {host} to Mistify", body)
         cookie = (
             f"{BINDING_COOKIE}={nonce}; Path=/oauth; Max-Age={PENDING_TTL_SECONDS}; "
             "HttpOnly; Secure; SameSite=Strict"

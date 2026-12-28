@@ -221,7 +221,33 @@ async def test_allowlisted_https_gets_a_consent_page_with_strict_binding_cookie(
     pending, nonce, sig = consent_fields(response.text)
     assert cookie.split(";")[0] == f"{oauth_module.BINDING_COOKIE}={nonce}"
     assert sig == sign(pending, nonce)
-    assert "chat.example.test" in response.text
+    assert '<main data-kind="consent">' in response.text
+    assert "Connect chat.example.test to Mistify" in response.text
+    assert "chat.example.test</strong> is asking to use Mistify as you." in response.text
+    assert 'class="action" type="submit"' in response.text
+    assert "If you did not start this from a client, close this page." in response.text
+    assert "<script" not in response.text.lower()
+    assert "https://" not in response.text
+    assert "http://" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_consent_page_escapes_request_derived_host_once(monkeypatch):
+    # The redirect validator normally rejects angle brackets in authorities.
+    # Force admission here to exercise escaping at the HTML response boundary.
+    monkeypatch.setattr(oauth_module, "_classify", lambda redirect, allowed: "allowlisted")
+    harness = Harness()
+    redirect = "https://<chat.example.test>/callback"
+    async with harness.client() as client:
+        response = await client.get("/oauth/authorize", params=authorize_params(redirect))
+
+    assert response.status_code == 200
+    assert "Connect &lt;chat.example.test&gt; to Mistify" in response.text
+    assert "<strong>&lt;chat.example.test&gt;</strong> is asking to use Mistify as you." in response.text
+    assert "&amp;lt;chat.example.test&amp;gt;" not in response.text
+    assert "<script" not in response.text.lower()
+    assert "https://" not in response.text
+    assert "http://" not in response.text
 
 
 @pytest.mark.asyncio

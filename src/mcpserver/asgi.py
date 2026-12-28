@@ -28,6 +28,7 @@ from src.mcpserver.authorizer import Authorizer
 from src.mcpserver.gate import RETRY_AFTER_UNAVAILABLE, Gate, Verdict
 from src.mcpserver.limiter import FailureLimiter
 from src.mcpserver.oauth import OAuthProxy, OAuthSettings
+from src.mcpserver.page import render_page
 from src.mcpserver.reply import Reply
 
 MCP_PATH = "/mcp"
@@ -45,12 +46,12 @@ OAUTH_ROUTES: dict[str, tuple[str, str]] = {
 # (message, principal kind, caller id)
 Transport = Callable[[Any, str, str], Awaitable[Any]]
 
-CONNECT_PAGE = (
-    "<!doctype html><title>Mistify MCP</title>"
-    "<h1>Mistify MCP endpoint</h1>"
-    "<p>This endpoint takes JSON-RPC over HTTP POST. Connect an MCP client to "
-    "<code>/mcp</code> with a bearer credential. Setup and the tool table are in "
-    "docs/mcp.md.</p>"
+CONNECT_PAGE = render_page(
+    "Mistify",
+    "connect",
+    "Mistify MCP server",
+    "<p>This address is the MCP endpoint for Mistify. It is not a web page to use.</p>"
+    "<p>Add <code>/mcp</code> as a custom connector in your MCP client, then sign in when the client asks.</p>",
 )
 
 

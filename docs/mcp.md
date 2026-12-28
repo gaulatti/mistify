@@ -17,6 +17,11 @@ OAuth proxy, tools and metrics are in the rest of `src/mcpserver/`.
 
 ## Connecting
 
+Browser visits to `GET /mcp` with an HTML-preferred `Accept` header show the
+self-contained shared Bleecker sign-in frame. The hosted-client consent page
+uses the same frame and keeps its POST form, binding cookie and HMAC validation;
+the page does not load scripts or external resources.
+
 ### Sign-in
 
 1. Discover the sign-in service. `GET /.well-known/oauth-authorization-server`
